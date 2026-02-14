@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Website Builder</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body { min-height: 100dvh; display:flex; flex-direction:column; overflow:hidden; }
+textarea { resize:none; }
+</style>
+</head>
+<body class="bg-neutral-900 text-white">
+
+<div class="flex flex-1 overflow-hidden">
+
+<!-- Sidebar -->
+<aside class="w-64 bg-neutral-950 border-r border-neutral-800 flex flex-col">
+<div class="p-3">
+<button id="newProjectBtn" class="w-full bg-blue-600 hover:bg-blue-700 rounded-lg p-2 font-semibold">+ New Project</button>
+</div>
+
+<div id="projectList" class="flex-1 overflow-y-auto px-2 space-y-1"></div>
+
+<div class="p-3 border-t border-neutral-800">
+<button id="openSettings" class="w-full text-left">⚙ Settings</button>
+</div>
+</aside>
+
+<!-- Main -->
+<div class="flex-1 flex flex-col overflow-hidden">
+
+<!-- Header -->
+<header class="flex items-center justify-between px-4 py-2 border-b border-neutral-800 bg-neutral-900 flex-shrink-0">
+<div class="flex items-center gap-2">
+<div class="w-3 h-3 bg-red-500 rounded-full"></div>
+<div class="w-3 h-3 bg-yellow-500 rounded-full"></div>
+<div class="w-3 h-3 bg-green-500 rounded-full"></div>
+</div>
+
+<div class="flex gap-2">
+<button id="previewBtn" class="px-3 py-1 bg-neutral-800 rounded">Preview</button>
+<button id="codeBtn" class="px-3 py-1 bg-neutral-800 rounded">Code</button>
+</div>
+
+<button id="downloadBtn" class="bg-blue-600 px-3 py-1 rounded">Download</button>
+</header>
+
+<!-- Content -->
+<main class="flex-1 overflow-hidden relative">
+<iframe id="previewFrame" class="w-full h-full bg-white"></iframe>
+<textarea id="codeView" class="hidden w-full h-full bg-black text-green-400 p-4 font-mono"></textarea>
+</main>
+
+<!-- Footer -->
+<footer class="p-3 border-t border-neutral-800 flex gap-2 flex-shrink-0">
+<textarea id="userInput" class="flex-1 bg-neutral-800 rounded p-2" rows="2" placeholder="Describe the website..."></textarea>
+<button id="sendBtn" class="bg-blue-600 px-4 rounded">Send</button>
+</footer>
+
+</div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center">
+<div class="bg-neutral-900 p-6 rounded-lg w-96 space-y-3">
+<h2 class="text-lg font-bold">Settings</h2>
+<input id="apiUrl" class="w-full p-2 bg-neutral-800 rounded" placeholder="API URL">
+<input id="apiKey" type="password" class="w-full p-2 bg-neutral-800 rounded" placeholder="API Key">
+<input id="modelId" class="w-full p-2 bg-neutral-800 rounded" placeholder="Model ID">
+<div class="flex justify-end gap-2 pt-2">
+<button id="saveSettings" class="bg-blue-600 px-3 py-1 rounded">Save</button>
+<button id="closeSettings" class="bg-neutral-700 px-3 py-1 rounded">Close</button>
+</div>
+</div>
+</div>
+
+<script>
+const SYSTEM_PROMPT="You are a web developer. Output ONLY raw HTML code...";
+
+let projects=JSON.parse(localStorage.getItem("projects")||"[]");
+let currentProject=null;
+
+const API_DEFAULT="https://openrouter.ai/api/v1/chat/completions";
+
+function saveProjects(){ localStorage.setItem("projects",JSON.stringify(projects)); }
+
+function renderProjects(){
+const list=document.getElementById("projectList");
+list.innerHTML="";
+projects.forEach((p,i)=>{
+const div=document.createElement("div");
+div.className="p-2 hover:bg-neutral-800 rounded cursor-pointer";
+div.textContent=p.name;
+div.onclick=()=>loadProject(i);
+list.appendChild(div);
+});
+}
+
+function loadProject(i){
+currentProject=i;
+updatePreview(projects[i].code||"");
+}
+
+function newProject(){
+const name="Project "+(projects.length+1);
+projects.push({name,code:""});
+currentProject=projects.length-1;
+saveProjects();
+renderProjects();
+updatePreview("");
+}
+
+function updatePreview(html){
+document.getElementById("previewFrame").srcdoc=html;
+document.getElementById("codeView").value=html;
+if(currentProject!==null){
+projects[currentProject].code=html;
+saveProjects();
+}
+}
+
+document.getElementById("newProjectBtn").onclick=newProject;
+
+document.getElementById("previewBtn").onclick=()=>{
+document.getElementById("previewFrame").classList.remove("hidden");
+document.getElementById("codeView").classList.add("hidden");
+};
+
+document.getElementById("codeBtn").onclick=()=>{
+document.getElementById("previewFrame").classList.add("hidden");
+document.getElementById("codeView").classList.remove("hidden");
+};
+
+document.getElementById("downloadBtn").onclick=()=>{
+if(currentProject===null)return;
+const blob=new Blob([projects[currentProject].code],{type:"text/html"});
+const a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="index.html";
+a.click();
+};
+
+document.getElementById("openSettings").onclick=()=>{
+document.getElementById("settingsModal").classList.remove("hidden");
+};
+
+document.getElementById("closeSettings").onclick=()=>{
+document.getElementById("settingsModal").classList.add("hidden");
+};
+
+document.getElementById("saveSettings").onclick=()=>{
+localStorage.setItem("apiUrl",document.getElementById("apiUrl").value);
+localStorage.setItem("apiKey",document.getElementById("apiKey").value);
+localStorage.setItem("modelId",document.getElementById("modelId").value);
+document.getElementById("settingsModal").classList.add("hidden");
+};
+
+function loadSettings(){
+document.getElementById("apiUrl").value=localStorage.getItem("apiUrl")||API_DEFAULT;
+document.getElementById("apiKey").value=localStorage.getItem("apiKey")||"";
+document.getElementById("modelId").value=localStorage.getItem("modelId")||"deepseek/deepseek-r1:free";
+}
+loadSettings();
+
+async function sendPrompt(){
+if(currentProject===null)newProject();
+const input=document.getElementById("userInput").value.trim();
+if(!input)return;
+
+const API_URL=localStorage.getItem("apiUrl")||API_DEFAULT;
+const API_KEY=localStorage.getItem("apiKey")||"";
+const MODEL=localStorage.getItem("modelId")||"deepseek/deepseek-r1:free";
+
+document.getElementById("userInput").value="";
+
+const response=await fetch(API_URL,{
+method:"POST",
+headers:{
+"Content-Type":"application/json",
+"Authorization":"Bearer "+API_KEY
+},
+body:JSON.stringify({
+model:MODEL,
+messages:[
+{role:"system",content:SYSTEM_PROMPT},
+{role:"user",content:input}
+]
+})
+});
+
+const text=await response.text();
+if(!response.ok){ alert("API Error: "+text); return; }
+
+const data=JSON.parse(text);
+const html=data.choices?.[0]?.message?.content||"";
+updatePreview(html);
+}
+
+document.getElementById("sendBtn").onclick=sendPrompt;
+
+renderProjects();
+</script>
+
+</body>
+</html>
+
